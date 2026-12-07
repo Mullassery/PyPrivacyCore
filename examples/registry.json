@@ -1,0 +1,36 @@
+{
+  "processing_activities": [
+    {
+      "id": "customer_profile_management",
+      "repository": "PyCustomerHub",
+      "controller": "Example Ltd",
+      "description": "Unified customer profiles built from first-party events and orders",
+      "data_categories": ["direct_identifier", "online_identifier", "behavioural", "transactional"],
+      "data_subject_categories": ["customers", "prospects"],
+      "purposes": ["customer_service", "personalization"],
+      "legal_basis": {"type": "legitimate_interests", "assessment_reference": "LIA-2026-001"},
+      "sources": ["PyTagShield", "orders_db"],
+      "recipients": ["Squid-CRM"],
+      "destinations": ["PyReverseETL"],
+      "processors": [{"name": "Cloud host", "dpa_reference": "DPA-2026-07", "location": "EU"}],
+      "retention": {"policy": "customer_profile_standard"},
+      "international_transfers": {"possible": false},
+      "security": {"encryption_at_rest": true, "pseudonymization": true, "access_control": "rbac"}
+    },
+    {
+      "id": "advertising_audience_export",
+      "repository": "PyReverseETL",
+      "data_categories": ["online_identifier", "inferred"],
+      "data_subject_categories": ["customers"],
+      "purposes": ["advertising"],
+      "legal_basis": {"type": "consent"},
+      "sources": ["warehouse"],
+      "recipients": ["Meta Ads"],
+      "processors": [{"name": "Meta Platforms Ireland", "role": "independent_controller", "dpa_reference": "META-TERMS-2026", "location": "IE"}],
+      "retention": {"policy": "audience_export"},
+      "international_transfers": {"possible": true, "destination": "US", "mechanism": "adequacy"},
+      "profiling": {"enabled": true, "automated_decision": false},
+      "security": {"encryption_at_rest": true, "access_control": "service_account"}
+    }
+  ]
+}

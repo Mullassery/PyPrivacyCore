@@ -1,0 +1,169 @@
+# PyPrivacyCore
+
+Privacy governance building blocks for the [Mullassery MarTech stack](https://github.com/Mullassery/Mullassery), usable on their own.
+
+- **Data classification**: maps field names to personal-data categories, including Art. 9 special categories, and shows the evidence for each match.
+- **Legal basis**: checks that each declaration names one of the six Art. 6 bases, that it references an assessment where one is needed (for example an LIA for legitimate interests), and that special-category data names an Art. 9 condition.
+- **Processing registry**: one declaration per processing activity, kept in each repository. From the declarations it generates:
+  - the record of processing activities (Art. 30)
+  - the personal-data inventory
+  - data-flow diagrams (Mermaid)
+  - processor and transfer registers
+  - DPIA screening
+  - the retention schedule
+- **Retention decisions**: `RetentionPolicy.evaluate(...)` returns `RETAIN`, `DELETE`, `ANONYMIZE`, `RESTRICT` or `REVIEW`.
+- **Incident records**: breach facts, a timeline, the 72-hour Art. 33 reference point, and the controller's recorded notification decision.
+
+> **Not legal advice.** PyPrivacyCore documents and checks declarations. It does not decide whether processing is lawful, whether a basis is appropriate, or whether a breach must be notified. Those are decisions for the controller. A clean `validate` run means the declarations are complete and consistent. It is not a compliance finding.
+
+## Install
+
+```bash
+pip install pyprivacycore            # JSON declarations
+pip install 'pyprivacycore[yaml]'    # also YAML
+```
+
+The package has no runtime dependencies and supports Python 3.9 and later.
+
+## Processing declarations
+
+Each repository keeps a file such as `privacy/processing.yaml`:
+
+```yaml
+processing_activities:
+  - id: customer_profile_management
+    repository: PyCustomerHub
+    data_categories: [direct_identifier, online_identifier, behavioural, transactional]
+    data_subject_categories: [customers, prospects]
+    purposes: [customer_service, personalization]
+    legal_basis:
+      type: legitimate_interests
+      assessment_reference: LIA-2026-001
+    sources: [PyTagShield, orders_db]
+    recipients: [Squid-CRM]
+    destinations: [PyReverseETL]
+    processors:
+      - {name: Cloud host, dpa_reference: DPA-2026-07, location: EU}
+    retention: {policy: customer_profile_standard}
+    international_transfers: {possible: false}
+    security: {encryption_at_rest: true, pseudonymization: true, access_control: rbac}
+    profiling: {enabled: false}
+    dpia: {reference: null, criteria: []}
+```
+
+Each field and what it covers:
+
+| Field | Purpose |
+|---|---|
+| `legal_basis.type` | One of `consent`, `contract`, `legal_obligation`, `vital_interests`, `public_task` or `legitimate_interests`. |
+| `legal_basis.assessment_reference` | Required for `legitimate_interests`, `legal_obligation` and `public_task`. |
+| `legal_basis.art9_condition` | Required when any data category is special (`health`, `biometric`, `special_other`, `criminal`). |
+| `international_transfers` | `possible`, `destination`, `mechanism` (`adequacy`, `scc`, `bcr` or `derogation`) and `tia_reference`. |
+| `processors[]` | `name`, `role`, `dpa_reference` (the Art. 28 agreement), `location` and `subprocessor_of`. |
+| `profiling` | `enabled`, `automated_decision`, `human_review` (required for Art. 22 decisions) and `special_category_allowed`. |
+| `dpia` | `reference` and extra screening `criteria` (EDPB WP248). |
+
+Declarations with a `consent` legal basis also need a check at run time against the consent record. That check is done with [pyconsent](https://github.com/Mullassery/PyConsent). The legal basis and consent are evaluated separately.
+
+## CLI
+
+```bash
+pyprivacycore validate privacy/ --retention privacy/retention.json   # exit 1 on any error
+pyprivacycore ropa privacy/          # Art. 30 record, JSON
+pyprivacycore inventory privacy/
+pyprivacycore flows privacy/         # Mermaid diagram
+pyprivacycore processors privacy/
+pyprivacycore transfers privacy/
+pyprivacycore dpia privacy/
+pyprivacycore schedule privacy/
+pyprivacycore classify email ip_address health_notes
+pyprivacycore retention privacy/retention.json --policy customer_profile_standard \
+  --category behavioural --purpose analytics --jurisdiction EU --created-at 2025-01-01T00:00:00Z
+```
+
+You can pass files or directories; directories are searched for `*.json`, `*.yaml` and `*.yml`. Run `validate` in each repository's CI.
+
+### Validation rules
+
+| Rule | Severity |
+|---|---|
+| `registry.duplicate_id` | error |
+| `registry.no_purpose` | error |
+| `registry.unknown_category` | warning |
+| `legal_basis.unknown` | error |
+| `legal_basis.assessment_missing` | error |
+| `legal_basis.art9_missing` | error |
+| `legal_basis.art9_unknown` | error |
+| `retention.missing` | error |
+| `retention.unknown_policy` | error |
+| `transfer.destination_missing` | error |
+| `transfer.mechanism_missing` | error |
+| `transfer.tia_missing` | warning |
+| `security.*_undeclared` | warning |
+| `processor.invalid` | error |
+| `processor.dpa_missing` | warning |
+| `dpia.screening_indicates` | warning: two or more criteria are met and no DPIA reference is recorded |
+| `profiling.art22_safeguard` | error |
+| `profiling.special_category` | error |
+
+## Retention
+
+```python
+from datetime import datetime, timezone
+from pyprivacycore import RetentionPolicy
+
+policy = RetentionPolicy.from_dicts([
+    {"id": "behavioural-eu", "data_category": "behavioural", "jurisdiction": "EU", "period": "P13M", "action": "ANONYMIZE"},
+    {"id": "default", "period": "P24M", "action": "DELETE"},
+])
+decision = policy.evaluate(
+    data_category="behavioural", purpose="analytics", jurisdiction="EU",
+    created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+)
+decision.action   # RetentionAction.ANONYMIZE once 13 months have passed, RETAIN before that
+```
+
+How rules are applied:
+
+- **No built-in periods.** Every period comes from your rules. The periods in `examples/` are illustrations only.
+- **Most specific match wins.** The rule matching the most of category, purpose and jurisdiction applies. If several rules are equally specific, the one with the shortest period applies.
+- **Gaps surface.** When no rule matches, the result is `REVIEW`, not `RETAIN`, so missing schedule entries show up.
+- **Legal holds restrict.** `legal_hold=True` returns `RESTRICT`.
+
+Applying a decision is each repository's job. Coverage depends on where the data lives:
+
+- **Covered by the owning system:** primary stores, replicas, indexes, caches and exports.
+- **Backups:** handled by the backup system's own expiry.
+- **Copies in other systems:** these need erasure suppression, so deleted records are not re-imported. See [PyDSR](https://github.com/Mullassery/PyDSR) for the erasure registry the stack uses.
+
+## Incidents
+
+```python
+from pyprivacycore import Incident
+inc = Incident("inc-7", detected_at=t, aware_at=t, description="export sent to wrong audience", systems=["PyReverseETL"])
+inc.authority_deadline         # aware_at + 72h (Art. 33 reference point)
+inc.warnings()                 # reminders while no decision is recorded
+inc.record_decision(notify_authority=True, notify_subjects=False, rationale="...", decided_by="DPO")
+```
+
+`notify_authority` stays `None` until a person records the decision.
+
+## Place in the stack
+
+| Repository | Uses PyPrivacyCore for |
+|---|---|
+| Every repository | `privacy/processing.yaml`, checked by `pyprivacycore validate` in CI |
+| StatGuardian | Validates data contracts against declared categories and purposes |
+| PyCustomerHub, Squid, PyReverseETL | Retention decisions for profiles, CRM records and exports |
+| CAK | Profiling declarations (Art. 22) and DPIA screening for segments |
+| QuillSift, MudFish | `classify_fields` for personal-data discovery |
+| PyDSR | Reads the registry to find which systems hold a subject's data |
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e '.[dev]' ruff
+.venv/bin/pytest && .venv/bin/ruff check .
+```
+
+Licensed under Apache-2.0.

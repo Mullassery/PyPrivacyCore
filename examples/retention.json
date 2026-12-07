@@ -1,0 +1,10 @@
+{
+  "customer_profile_standard": [
+    {"id": "behavioural-eu", "data_category": "behavioural", "jurisdiction": "EU", "period": "P13M", "action": "ANONYMIZE", "reference": "Retention schedule v3, row 4"},
+    {"id": "transactional", "data_category": "transactional", "period": "P6Y", "action": "DELETE", "reference": "Tax record keeping"},
+    {"id": "profile-default", "period": "P24M", "action": "DELETE"}
+  ],
+  "audience_export": [
+    {"id": "audience", "period": "P30D", "action": "DELETE"}
+  ]
+}
