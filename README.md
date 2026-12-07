@@ -69,6 +69,7 @@ Declarations with a `consent` legal basis also need a check at run time against 
 
 ```bash
 pyprivacycore validate privacy/ --retention privacy/retention.json   # exit 1 on any error
+pyprivacycore validate --deployment deploy/privacy/ --retention deploy/privacy/retention.json
 pyprivacycore ropa privacy/          # Art. 30 record, JSON
 pyprivacycore inventory privacy/
 pyprivacycore flows privacy/         # Mermaid diagram
@@ -83,11 +84,19 @@ pyprivacycore retention privacy/retention.json --policy customer_profile_standar
 
 You can pass files or directories; directories are searched for `*.json`, `*.yaml` and `*.yml`. Run `validate` in each repository's CI.
 
+### Repository declarations and deployments
+
+A repository's `privacy/processing.yaml` describes what the software does: which data it handles, for which purposes, from where and to where. Some fields are not the software's to decide: who the controller is, the legitimate interests assessment, the processors and their agreements, the transfer mechanism. A repository leaves those as values starting with `TODO`.
+
+- **In the repository's CI:** `validate` reports each `TODO` as a `registry.placeholder` warning, so the declaration can be checked without inventing answers.
+- **In a deployment:** the controller copies the declarations, fills the `TODO`s and runs `validate --deployment`. Then every placeholder is an error.
+
 ### Validation rules
 
 | Rule | Severity |
 |---|---|
 | `registry.duplicate_id` | error |
+| `registry.placeholder` | warning; error with `--deployment` |
 | `registry.no_purpose` | error |
 | `registry.unknown_category` | warning |
 | `legal_basis.unknown` | error |

@@ -79,3 +79,30 @@ def test_yaml_and_directory_loading(tmp_path):
     (tmp_path / "b.json").write_text(json.dumps([activity(id="j1")]))
     reg = Registry.load(tmp_path)
     assert sorted(a.id for a in reg.activities) == ["j1", "y1"]
+
+
+def test_placeholders_are_warnings_until_deployment():
+    a = activity(
+        legal_basis={"type": "legitimate_interests", "assessment_reference": "TODO(controller): LIA"},
+        international_transfers={"possible": True, "destination": "TODO: per destination", "mechanism": "TODO"},
+        processors=[{"name": "Hosting", "dpa_reference": "todo"}],
+    )
+    reg = Registry.from_dict([a])
+    findings = reg.validate()
+    assert {f.rule for f in findings} == {"registry.placeholder"}
+    assert all(f.severity == "warning" for f in findings)
+    assert len(findings) == 4
+    strict = reg.validate(deployment=True)
+    assert all(f.severity == "error" for f in strict) and len(strict) == 4
+    # A real mechanism replaces the placeholder and the usual checks apply.
+    a["international_transfers"] = {"possible": True, "destination": "US", "mechanism": "magic"}
+    assert "transfer.mechanism_missing" in rules(a)
+
+
+def test_cli_deployment_flag(tmp_path, capsys):
+    from pyprivacycore.cli import main
+
+    path = tmp_path / "processing.json"
+    path.write_text(json.dumps([activity(controller="TODO(controller)")]))
+    assert main(["validate", str(path)]) == 0
+    assert main(["validate", "--deployment", str(path)]) == 1

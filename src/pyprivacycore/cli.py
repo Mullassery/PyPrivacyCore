@@ -37,6 +37,11 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("validate", help="validate processing declarations; exit 1 on any error")
     v.add_argument("paths", nargs="+")
     v.add_argument("--retention", help="retention policy file; checks that referenced policies exist")
+    v.add_argument(
+        "--deployment",
+        action="store_true",
+        help="treat TODO placeholders (decisions left to the deploying controller) as errors",
+    )
 
     for name, help_ in (
         ("ropa", "record of processing activities (Art. 30)"),
@@ -86,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         registry = Registry.load(*args.paths)
         if args.cmd == "validate":
             policies = _policies(args.retention)
-            findings = registry.validate(set(policies) if policies is not None else None)
+            findings = registry.validate(set(policies) if policies is not None else None, deployment=args.deployment)
             _dump({"activities": len(registry.activities), "findings": [f.to_dict() for f in findings]})
             return 1 if any(f.severity == "error" for f in findings) else 0
         if args.cmd == "flows":

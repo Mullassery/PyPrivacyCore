@@ -20,6 +20,12 @@ from .classification import CATEGORIES, SPECIAL_CATEGORIES
 from .errors import RegistryError
 from .legal_basis import LegalBasis, check_legal_basis
 
+
+def is_placeholder(value) -> bool:
+    """A value left for the deploying controller: a string starting with TODO."""
+    return isinstance(value, str) and value.strip().upper().startswith("TODO")
+
+
 TRANSFER_MECHANISMS = {
     "adequacy": "Art. 45 adequacy decision",
     "scc": "Art. 46(2)(c) standard contractual clauses",
@@ -112,6 +118,25 @@ class ProcessingActivity:
             description=data.get("description"),
         )
 
+    def placeholders(self) -> list[tuple[str, str]]:
+        """(field, value) pairs still left to the deploying controller."""
+        found: list[tuple[str, str]] = []
+        if is_placeholder(self.controller):
+            found.append(("controller", self.controller))  # type: ignore[arg-type]
+        if is_placeholder(self.legal_basis.assessment_reference):
+            found.append(("legal_basis.assessment_reference", self.legal_basis.assessment_reference))  # type: ignore[arg-type]
+        for key in ("destination", "mechanism", "tia_reference"):
+            if is_placeholder(self.international_transfers.get(key)):
+                found.append((f"international_transfers.{key}", self.international_transfers[key]))
+        for i, proc in enumerate(self.processors):
+            if isinstance(proc, dict):
+                for key in ("name", "dpa_reference", "location"):
+                    if is_placeholder(proc.get(key)):
+                        found.append((f"processors[{i}].{key}", proc[key]))
+        if is_placeholder(self.dpia.get("reference")):
+            found.append(("dpia.reference", self.dpia["reference"]))
+        return found
+
     @property
     def special_category(self) -> bool:
         return any(c in SPECIAL_CATEGORIES for c in self.data_categories)
@@ -156,12 +181,23 @@ class Registry:
         return cls(activities)
 
     # ---- validation -------------------------------------------------
-    def validate(self, retention_policies: set[str] | None = None) -> list[Finding]:
+    def validate(self, retention_policies: set[str] | None = None, *, deployment: bool = False) -> list[Finding]:
+        """Check every activity. Values starting with ``TODO`` are decisions
+        left to the deploying controller (a repository's declaration states
+        what the software does, not who deploys it or on what basis): they
+        are warnings, or errors when ``deployment`` is true."""
         out: list[Finding] = []
         seen: set[str] = set()
         for a in self.activities:
             def add(sev, rule, msg, a=a):
                 out.append(Finding(sev, rule, a.id, msg))
+
+            for where, value in a.placeholders():
+                add(
+                    "error" if deployment else "warning",
+                    "registry.placeholder",
+                    f"{where} is left to the deploying controller ({value.strip()!r})",
+                )
 
             if a.id in seen:
                 add("error", "registry.duplicate_id", f"activity id {a.id!r} declared more than once")
@@ -182,7 +218,9 @@ class Registry:
                 mech = t.get("mechanism")
                 if not t.get("destination"):
                     add("error", "transfer.destination_missing", "a possible international transfer must name its destination")
-                if mech not in TRANSFER_MECHANISMS or mech == "none_required":
+                if is_placeholder(mech):
+                    pass  # reported as registry.placeholder
+                elif mech not in TRANSFER_MECHANISMS or mech == "none_required":
                     add("error", "transfer.mechanism_missing", f"a possible transfer needs a mechanism: one of {sorted(set(TRANSFER_MECHANISMS) - {'none_required'})}")
                 if mech in ("scc", "bcr") and not t.get("tia_reference"):
                     add("warning", "transfer.tia_missing", "SCC/BCR transfers are normally backed by a transfer impact assessment (tia_reference)")
