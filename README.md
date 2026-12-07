@@ -150,14 +150,17 @@ inc.record_decision(notify_authority=True, notify_subjects=False, rationale="...
 
 ## Place in the stack
 
-| Repository | Uses PyPrivacyCore for |
-|---|---|
-| Every repository | `privacy/processing.yaml`, checked by `pyprivacycore validate` in CI |
-| StatGuardian | Validates data contracts against declared categories and purposes |
-| PyCustomerHub, Squid, PyReverseETL | Retention decisions for profiles, CRM records and exports |
-| CAK | Profiling declarations (Art. 22) and DPIA screening for segments |
-| QuillSift, MudFish | `classify_fields` for personal-data discovery |
-| PyDSR | Reads the registry to find which systems hold a subject's data |
+How the other repositories use PyPrivacyCore today:
+
+- **[PyDSR](https://github.com/Mullassery/PyDSR):** `pydsr new --registry` reads the declarations and lists every repository that processes a data-subject category as a system for the request.
+- **Validation in any repository:** `pyprivacycore validate` can run in that repository's CI on its own `privacy/processing.yaml`.
+
+Planned, not built yet:
+
+- **Declarations in each repository:** shipping a `privacy/processing.yaml` in each stack repository.
+- **StatGuardian:** checking data contracts against the declared categories and purposes.
+- **ClusterAudienceKit:** profiling declarations and DPIA screening for segments.
+- **QuillSift and MudFish:** using `classify_fields` for personal-data discovery.
 
 ## Development
 
