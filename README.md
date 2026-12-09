@@ -12,7 +12,7 @@ Privacy governance building blocks for the [Mullassery MarTech stack](https://gi
   - DPIA screening
   - the retention schedule
 - **Retention decisions**: `RetentionPolicy.evaluate(...)` returns `RETAIN`, `DELETE`, `ANONYMIZE`, `RESTRICT` or `REVIEW`.
-- **Incident records**: breach facts, a timeline, the 72-hour Art. 33 reference point, and the controller's recorded notification decision.
+- **Breach register**: breach facts, a timeline, the 72-hour Art. 33 reference point, the controller's recorded notification decision, notification drafts, and a deadline check with webhook alerts.
 
 > **Not legal advice.** PyPrivacyCore documents and checks declarations. It does not decide whether processing is lawful, whether a basis is appropriate, or whether a breach must be notified. Those are decisions for the controller. A clean `validate` run means the declarations are complete and consistent. It is not a compliance finding.
 
@@ -203,6 +203,37 @@ inc.record_decision(notify_authority=True, notify_subjects=False, rationale="...
 ```
 
 `notify_authority` stays `None` until a person records the decision.
+
+### Breach register and notifications
+
+`pyprivacycore breach` keeps one register for the whole stack, in a YAML or
+JSON file (`breach-register.v1`, written with mode `0600`):
+
+```bash
+pyprivacycore breach open breaches.yaml --id inc-7 --aware-at 2026-12-01T09:00Z \
+    --description "export sent to the wrong CRM workspace" --system PyReverseETL --data-category contact --approx-subjects 120
+pyprivacycore breach update   breaches.yaml inc-7 --measures "workspace purged; token rotated" --status contained
+pyprivacycore breach decide   breaches.yaml inc-7 --notify-authority yes --notify-subjects no --rationale "..." --by DPO
+pyprivacycore breach draft    breaches.yaml inc-7 --to authority > notification.md
+pyprivacycore breach notified breaches.yaml inc-7 --to authority --reference DPA-2026-1
+pyprivacycore breach check    breaches.yaml --alert-webhook https://alerts.example/hook
+```
+
+- **`draft`** writes the notification from the recorded facts under the
+  Art. 33(3) headings (nature, contact point, consequences, measures), or
+  Art. 34(2) for data subjects. Missing facts are marked to be provided in
+  phases, and a late notification gets a "reasons for delay" section. A
+  person reviews and sends it; PyPrivacyCore sends nothing to an authority
+  or to data subjects.
+- **`check`** exits `1` when an open breach is past its 72-hour reference
+  point with no decision, or with a decision to notify the authority that is
+  not recorded as sent. It also warns when notifying data subjects was
+  decided but not recorded. Run it from a scheduler (Voxora's and the other
+  repositories' schedulers have a `command` job for this).
+- **`--alert-webhook`** POSTs the incidents needing attention, with their id,
+  status, deadline and warnings only, never the description.
+
+Whether a breach is notifiable is the controller's decision.
 
 ## Place in the stack
 

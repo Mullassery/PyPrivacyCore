@@ -5,7 +5,7 @@ Not legal advice. These tools document and check declarations; they do not
 decide whether processing is lawful.
 """
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 from .classification import (
     CATEGORIES,

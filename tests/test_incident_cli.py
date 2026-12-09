@@ -18,7 +18,11 @@ def test_incident_deadline_and_decision():
     with pytest.raises(ValueError):
         inc.record_decision(notify_authority=False, notify_subjects=False, rationale=" ", decided_by="dpo")
     inc.record_decision(notify_authority=True, notify_subjects=False, rationale="identifiers exposed", decided_by="dpo", at=AWARE)
+    assert "not recorded as sent" in inc.warnings(AWARE + timedelta(hours=80))[0]
+    assert inc.overdue(AWARE + timedelta(hours=80))
+    inc.record_notification(to="authority", at=AWARE + timedelta(hours=50), reference="DPA-1")
     assert inc.warnings(AWARE + timedelta(hours=80)) == []
+    assert not inc.overdue(AWARE + timedelta(hours=80))
     assert inc.to_dict()["authority_deadline"] == "2026-12-04T09:00:00Z"
 
 

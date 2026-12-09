@@ -36,6 +36,13 @@ class Incident:
     decision_rationale: str | None = None
     decided_by: str | None = None
     timeline: list[dict] = field(default_factory=list)
+    approx_records: int | None = None
+    consequences: str | None = None
+    measures: str | None = None
+    dpo_contact: str | None = None
+    authority_notified_at: datetime | None = None
+    authority_reference: str | None = None
+    subjects_notified_at: datetime | None = None
 
     @property
     def authority_deadline(self) -> datetime:
@@ -63,20 +70,67 @@ class Incident:
         self.decided_by = decided_by
         self.log(f"decision:authority={notify_authority},subjects={notify_subjects}", at)
 
+    def record_notification(self, *, to: str, at: datetime | None = None, reference: str | None = None) -> None:
+        """Record that the authority or the data subjects were notified."""
+        at = at or datetime.now(timezone.utc)
+        if to == "authority":
+            self.authority_notified_at = at
+            self.authority_reference = reference
+        elif to == "subjects":
+            self.subjects_notified_at = at
+        else:
+            raise ValueError("to must be 'authority' or 'subjects'")
+        self.log(f"notified:{to}", at)
+
+    def overdue(self, now: datetime | None = None) -> bool:
+        """Past the 72h reference point with no decision, or with a decision
+        to notify the authority that has not been recorded as sent."""
+        if self.status == "closed" or self.hours_remaining(now) >= 0:
+            return False
+        if self.notify_authority is None:
+            return True
+        return bool(self.notify_authority) and self.authority_notified_at is None
+
     def warnings(self, now: datetime | None = None) -> list[str]:
         out = []
+        hours = self.hours_remaining(now)
         if self.notify_authority is None:
-            hours = self.hours_remaining(now)
             if hours < 0:
                 out.append(f"no notification decision recorded and the 72h reference point passed {-hours:.0f}h ago; Art. 33(1) requires reasons for delay")
             elif hours < 24:
                 out.append(f"no notification decision recorded; {hours:.0f}h left of the 72h reference point")
+        elif self.notify_authority and self.authority_notified_at is None:
+            if hours < 0:
+                out.append(f"authority notification decided but not recorded as sent; the 72h reference point passed {-hours:.0f}h ago")
+            else:
+                out.append(f"authority notification decided but not recorded as sent; {hours:.0f}h left")
+        if self.notify_subjects and self.subjects_notified_at is None:
+            out.append("notification of data subjects decided but not recorded as sent (Art. 34: without undue delay)")
         return out
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Incident:
+        def ts(value):
+            if value in (None, ""):
+                return None
+            if isinstance(value, datetime):
+                return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+        known = {f for f in cls.__dataclass_fields__}
+        values = {k: v for k, v in data.items() if k in known}
+        for key in ("detected_at", "aware_at", "authority_notified_at", "subjects_notified_at"):
+            values[key] = ts(values.get(key))
+        if values.get("detected_at") is None or values.get("aware_at") is None:
+            raise ValueError(f"incident {data.get('incident_id')!r}: detected_at and aware_at are required")
+        return cls(**values)
 
     def to_dict(self, now: datetime | None = None) -> dict:
         data = asdict(self)
         data["detected_at"] = _iso(self.detected_at)
         data["aware_at"] = _iso(self.aware_at)
+        data["authority_notified_at"] = _iso(self.authority_notified_at)
+        data["subjects_notified_at"] = _iso(self.subjects_notified_at)
         data["authority_deadline"] = _iso(self.authority_deadline)
         data["warnings"] = self.warnings(now)
         return data

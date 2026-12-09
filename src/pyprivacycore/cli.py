@@ -68,6 +68,51 @@ def main(argv: list[str] | None = None) -> int:
         s = sub.add_parser(name, help=help_)
         s.add_argument("paths", nargs="+")
 
+    b = sub.add_parser("breach", help="breach register: record, decide, notify, draft and check deadlines (Art. 33/34)")
+    bs = b.add_subparsers(dest="breach_cmd", required=True)
+    bo = bs.add_parser("open", help="record a new breach")
+    bo.add_argument("register")
+    bo.add_argument("--id", required=True)
+    bo.add_argument("--aware-at", help="when the controller became aware (ISO 8601); default now")
+    bo.add_argument("--detected-at", help="default: --aware-at")
+    bo.add_argument("--description", required=True, help="what happened; do not include personal data")
+    bo.add_argument("--system", action="append", default=[], dest="systems")
+    bo.add_argument("--data-category", action="append", default=[], dest="data_categories")
+    bo.add_argument("--approx-subjects", type=int)
+    bo.add_argument("--approx-records", type=int)
+    bu = bs.add_parser("update", help="add or correct facts, or change status")
+    bu.add_argument("register")
+    bu.add_argument("id")
+    bu.add_argument("--status", choices=("detected", "contained", "assessed", "notified", "closed"))
+    for flag in ("consequences", "measures", "dpo-contact", "description"):
+        bu.add_argument(f"--{flag}")
+    bu.add_argument("--approx-subjects", type=int)
+    bu.add_argument("--approx-records", type=int)
+    bd = bs.add_parser("decide", help="record the controller's notification decision")
+    bd.add_argument("register")
+    bd.add_argument("id")
+    bd.add_argument("--notify-authority", choices=("yes", "no"), required=True)
+    bd.add_argument("--notify-subjects", choices=("yes", "no"), required=True)
+    bd.add_argument("--rationale", required=True)
+    bd.add_argument("--by", required=True, help="who decided (role)")
+    bn = bs.add_parser("notified", help="record that a notification was sent")
+    bn.add_argument("register")
+    bn.add_argument("id")
+    bn.add_argument("--to", choices=("authority", "subjects"), required=True)
+    bn.add_argument("--at", help="ISO 8601; default now")
+    bn.add_argument("--reference", help="the authority's case reference")
+    bdr = bs.add_parser("draft", help="notification text from the recorded facts (Markdown)")
+    bdr.add_argument("register")
+    bdr.add_argument("id")
+    bdr.add_argument("--to", choices=("authority", "subjects"), default="authority")
+    bdr.add_argument("--controller")
+    bl = bs.add_parser("list", help="all incidents with deadlines and warnings")
+    bl.add_argument("register")
+    bc = bs.add_parser("check", help="exit 1 if any open breach is past its 72h reference point unhandled")
+    bc.add_argument("register")
+    bc.add_argument("--alert-webhook", help="POST incidents needing attention here (ids and deadlines only)")
+    bc.add_argument("--now", help=argparse.SUPPRESS)
+
     c = sub.add_parser("classify", help="classify field names")
     c.add_argument("fields", nargs="+")
 
@@ -83,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = p.parse_args(argv)
     try:
+        if args.cmd == "breach":
+            return _breach(args)
         if args.cmd == "classify":
             _dump([c.to_dict() for c in classify_fields(args.fields)])
             return 0
@@ -153,6 +200,72 @@ def main(argv: list[str] | None = None) -> int:
     except (PrivacyError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+
+
+def _ts(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _breach(args) -> int:
+    from . import breach
+    from .incident import Incident
+
+    incidents = breach.load(args.register)
+    if args.breach_cmd == "open":
+        if any(i.incident_id == args.id for i in incidents):
+            raise ValueError(f"incident {args.id!r} already exists")
+        aware = _ts(args.aware_at) or datetime.now(timezone.utc)
+        incident = Incident(
+            args.id,
+            _ts(args.detected_at) or aware,
+            aware,
+            args.description,
+            systems=args.systems,
+            data_categories=args.data_categories,
+            approx_subjects=args.approx_subjects,
+            approx_records=args.approx_records,
+        )
+        incident.log("opened")
+        incidents.append(incident)
+        breach.save(args.register, incidents)
+        _dump(incident.to_dict())
+        return 0
+    if args.breach_cmd in ("list", "check"):
+        report = breach.check(incidents, _ts(getattr(args, "now", None)))
+        if args.breach_cmd == "list":
+            _dump([i.to_dict() for i in incidents])
+            return 0
+        if args.alert_webhook:
+            report["alerted"] = breach.alert(args.alert_webhook, report)
+        _dump(report)
+        return 1 if report["overdue"] else 0
+    incident = breach.find(incidents, args.id)
+    if args.breach_cmd == "draft":
+        sys.stdout.write(breach.draft(incident, args.to, args.controller))
+        return 0
+    if args.breach_cmd == "update":
+        for attr in ("consequences", "measures", "dpo_contact", "description", "approx_subjects", "approx_records"):
+            value = getattr(args, attr)
+            if value is not None:
+                setattr(incident, attr, value)
+                incident.log(f"updated:{attr}")
+        if args.status:
+            incident.set_status(args.status)
+    elif args.breach_cmd == "decide":
+        incident.record_decision(
+            notify_authority=args.notify_authority == "yes",
+            notify_subjects=args.notify_subjects == "yes",
+            rationale=args.rationale,
+            decided_by=args.by,
+        )
+    elif args.breach_cmd == "notified":
+        incident.record_notification(to=args.to, at=_ts(args.at), reference=args.reference)
+    breach.save(args.register, incidents)
+    _dump(incident.to_dict())
+    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
