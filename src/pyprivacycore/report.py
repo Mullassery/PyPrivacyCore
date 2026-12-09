@@ -145,8 +145,11 @@ def render_markdown(report: dict) -> str:
     lines += [
         "## Left to the deployment",
         "",
-        "Fields marked `TODO` in the repositories' declarations: who deploys the software, on what assessment, "
-        "with which hosting provider and transfer mechanism. Each deployment fills them in; `--deployment` treats them as errors.",
+        (
+            "Fields marked `TODO` in the repositories' declarations: who deploys the software, on what assessment, "
+            "with which hosting provider, transfer mechanism and security measures. "
+            "Each deployment fills them in; `--deployment` treats them as errors."
+        ),
         "",
     ]
     lines += _table(["Activity", "Fields"], [[a, fields] for a, fields in sorted(todo.items())])

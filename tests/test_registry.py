@@ -94,6 +94,9 @@ def test_placeholders_are_warnings_until_deployment():
     assert len(findings) == 4
     strict = reg.validate(deployment=True)
     assert all(f.severity == "error" for f in strict) and len(strict) == 4
+    # Security measures left to the deployment are placeholders too.
+    a["security"] = {"encryption_at_rest": "TODO(controller): disk encryption", "access_control": "roles"}
+    assert sum(f.rule == "registry.placeholder" for f in Registry.from_dict([a]).validate()) == 5
     # A real mechanism replaces the placeholder and the usual checks apply.
     a["international_transfers"] = {"possible": True, "destination": "US", "mechanism": "magic"}
     assert "transfer.mechanism_missing" in rules(a)

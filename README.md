@@ -104,7 +104,7 @@ It exits 1 when there are errors, so it can gate a release. The report restates 
 
 A repository's `privacy/processing.yaml` describes what the software does: which data it handles, for which purposes, from where and to where. Some fields are not the software's to decide: who the controller is, the legitimate interests assessment, the processors and their agreements, the transfer mechanism. A repository leaves those as values starting with `TODO`.
 
-- **In the repository's CI:** `validate` reports each `TODO` as a `registry.placeholder` warning, so the declaration can be checked without inventing answers.
+- **In the repository's CI:** `validate` reports each `TODO` (including `security` fields) as a `registry.placeholder` warning, so the declaration can be checked without inventing answers.
 - **In a deployment:** the controller copies the declarations, fills the `TODO`s and runs `validate --deployment`. Then every placeholder is an error.
 
 ### Validation rules

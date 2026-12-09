@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyprivacycore"
-version = "0.3.0"
+version = "0.3.1"
 description = "Cross-repository privacy governance for the Mullassery MarTech stack: data classification, legal basis, processing registry (RoPA), retention decisions, DPIA screening, transfer and incident records."
 readme = "README.md"
 requires-python = ">=3.9"

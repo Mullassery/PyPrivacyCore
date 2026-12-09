@@ -135,6 +135,9 @@ class ProcessingActivity:
                         found.append((f"processors[{i}].{key}", proc[key]))
         if is_placeholder(self.dpia.get("reference")):
             found.append(("dpia.reference", self.dpia["reference"]))
+        for key, value in self.security.items():
+            if is_placeholder(value):
+                found.append((f"security.{key}", value))
         return found
 
     @property
