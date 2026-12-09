@@ -11,8 +11,9 @@ from pathlib import Path
 from . import __version__
 from .classification import classify_fields
 from .errors import PrivacyError
-from .registry import Registry, _read
+from .registry import Registry
 from .retention import RetentionPolicy
+from .retention_plan import RetentionTargets, build_plan, find_targets, load_policies
 
 
 def _dump(data) -> None:
@@ -23,10 +24,7 @@ def _dump(data) -> None:
 def _policies(path: str | None) -> dict[str, RetentionPolicy] | None:
     if not path:
         return None
-    raw = _read(Path(path))
-    if not isinstance(raw, dict):
-        raise PrivacyError("retention file must map policy name -> list of rules")
-    return {name: RetentionPolicy.from_dicts(rules) for name, rules in raw.items()}
+    return load_policies(path)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -42,6 +40,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="treat TODO placeholders (decisions left to the deploying controller) as errors",
     )
+
+    rep = sub.add_parser("report", help="one document across repositories: RoPA, DPIA screening, registers, retention, findings")
+    rep.add_argument("paths", nargs="+", help="privacy/ directories (or files) of one or more repositories")
+    rep.add_argument("--retention", help="the deployment's retention policy file; adds cutoffs per store")
+    rep.add_argument("--deployment", action="store_true", help="treat TODO placeholders as errors")
+    rep.add_argument("--jurisdiction", default="EU")
+    rep.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    rep.add_argument("--output", "-o", help="write to this file instead of stdout")
+    rep.add_argument("--now", help=argparse.SUPPRESS)
+
+    rp = sub.add_parser("retention-plan", help="retention-plan.v1 for one repository's retention targets")
+    rp.add_argument("targets", help="the repository's retention-targets.yaml")
+    rp.add_argument("--retention", required=True, help="the deployment's retention policy file")
+    rp.add_argument("--jurisdiction", default="EU")
+    rp.add_argument("--now", help="plan as of this time (ISO 8601); default now")
 
     for name, help_ in (
         ("ropa", "record of processing activities (Art. 30)"),
@@ -88,10 +101,39 @@ def main(argv: list[str] | None = None) -> int:
             )
             _dump(decision.to_dict())
             return 0
+        if args.cmd == "retention-plan":
+            parse = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
+            plan = build_plan(
+                RetentionTargets.load(args.targets),
+                load_policies(args.retention),
+                now=parse(args.now) if args.now else None,
+                jurisdiction=args.jurisdiction,
+            )
+            _dump(plan)
+            return 0 if all(i["action"] != "REVIEW" for i in plan["items"]) else 3
         registry = Registry.load(*args.paths)
+        if args.cmd == "report":
+            from .report import build_report, render_markdown
+
+            parse = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
+            report = build_report(
+                registry,
+                find_targets(*args.paths),
+                _policies(args.retention),
+                deployment=args.deployment,
+                jurisdiction=args.jurisdiction,
+                now=parse(args.now) if args.now else None,
+            )
+            text = render_markdown(report) if args.format == "markdown" else json.dumps(report, indent=2, default=str) + "\n"
+            if args.output:
+                Path(args.output).write_text(text, encoding="utf-8")
+            else:
+                sys.stdout.write(text)
+            return 1 if report["summary"]["errors"] else 0
         if args.cmd == "validate":
             policies = _policies(args.retention)
             findings = registry.validate(set(policies) if policies is not None else None, deployment=args.deployment)
+            findings += registry.check_targets(find_targets(*args.paths))
             _dump({"activities": len(registry.activities), "findings": [f.to_dict() for f in findings]})
             return 1 if any(f.severity == "error" for f in findings) else 0
         if args.cmd == "flows":

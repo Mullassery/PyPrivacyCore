@@ -80,9 +80,25 @@ pyprivacycore schedule privacy/
 pyprivacycore classify email ip_address health_notes
 pyprivacycore retention privacy/retention.json --policy customer_profile_standard \
   --category behavioural --purpose analytics --jurisdiction EU --created-at 2025-01-01T00:00:00Z
+pyprivacycore retention-plan privacy/retention-targets.yaml --retention deploy/retention.yaml
+pyprivacycore report ../PyCustomerHub/privacy ../Squid-CRM/privacy ../Voxora-Studio/privacy \
+  --retention deploy/retention.yaml -o ropa.md
 ```
 
-You can pass files or directories; directories are searched for `*.json`, `*.yaml` and `*.yml`. Run `validate` in each repository's CI.
+You can pass files or directories; directories are searched for `*.json`, `*.yaml` and `*.yml`. Files whose name starts with `retention` (policies and retention targets) are not read as declarations. Run `validate` in each repository's CI; it also checks the repository's retention targets against its declarations.
+
+### One report across the stack
+
+`pyprivacycore report` takes the `privacy/` directories of several repositories and writes one Markdown (or `--format json`) document:
+
+- a summary, then every finding, with `TODO` fields grouped under "Left to the deployment";
+- the record of processing activities (Art. 30) and the declared security measures;
+- DPIA screening per activity (Art. 35), processors (Art. 28) and international transfers;
+- the activities that re-check consent at run time;
+- the retention policy per activity, each repository's retention targets and, with `--retention`, the cutoffs the deployment's policies give;
+- a data-flow diagram.
+
+It exits 1 when there are errors, so it can gate a release. The report restates the declarations and their gaps. It does not establish that processing is lawful.
 
 ### Repository declarations and deployments
 
@@ -105,6 +121,8 @@ A repository's `privacy/processing.yaml` describes what the software does: which
 | `legal_basis.art9_unknown` | error |
 | `retention.missing` | error |
 | `retention.unknown_policy` | error |
+| `retention.targets_unknown_activity`, `retention.targets_repository`, `retention.targets_policy` | error: retention targets that do not match the declarations |
+| `retention.no_targets` | info: a repository declares activities but ships no retention targets |
 | `transfer.destination_missing` | error |
 | `transfer.mechanism_missing` | error |
 | `transfer.tia_missing` | warning |
@@ -144,6 +162,35 @@ Applying a decision is each repository's job. Coverage depends on where the data
 - **Covered by the owning system:** primary stores, replicas, indexes, caches and exports.
 - **Backups:** handled by the backup system's own expiry.
 - **Copies in other systems:** these need erasure suppression, so deleted records are not re-imported. See [PyDSR](https://github.com/Mullassery/PyDSR) for the erasure registry the stack uses.
+
+### Retention plans: one schedule, applied by each repository
+
+A repository knows what it stores; the deployment decides how long to keep it.
+
+1. **The repository** ships `privacy/retention-targets.yaml` (`retention-targets.v1`): each store it can clean up, with its data category, purpose, the timestamp that starts the clock, and the actions it supports.
+
+   ```yaml
+   schema: retention-targets.v1
+   repository: Squid-CRM
+   activity: squid_crm_records
+   policy: squid_crm_records
+   targets:
+     - id: audience_exports
+       data_category: contact
+       purpose: crm_management
+       clock: created_at
+       actions: [DELETE]
+   ```
+
+2. **The deployment** writes the policy file (policy name -> rules, as above).
+3. **`pyprivacycore retention-plan`** resolves one rule per target and prints a `retention-plan.v1` document. Each item is `DELETE` or `ANONYMIZE` with a `cutoff`: rows whose clock is at or before it have reached the end of their period. The cutoff never removes a row early, even across month ends.
+4. **The repository applies the plan** to its own data and reports counts. For example, `pyprivacycore retention-plan ... | squid-api retention` from cron.
+
+Gaps and conflicts surface:
+
+- A target with no matching rule is `REVIEW`: nothing is removed, and the command exits 3.
+- A rule asking for an action the target does not support is an error.
+- `build_plan` and `subtract_period` give the same results from Python.
 
 ## Incidents
 

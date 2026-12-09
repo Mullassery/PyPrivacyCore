@@ -50,7 +50,7 @@ DPIA_CRITERIA = {
 
 @dataclass
 class Finding:
-    severity: str  # error | warning
+    severity: str  # error | warning | info
     rule: str
     activity: str
     message: str
@@ -177,6 +177,9 @@ class Registry:
             for f in files:
                 if f.suffix not in (".json", ".yaml", ".yml"):
                     continue
+                # Retention policies and targets live beside the declarations.
+                if f.name.startswith("retention"):
+                    continue
                 activities.extend(cls.from_dict(_read(f)).activities)
         return cls(activities)
 
@@ -240,6 +243,30 @@ class Registry:
                 add("error", "profiling.art22_safeguard", "automated decisions with legal or similar effect need a human review route (Art. 22(3))")
             if a.profiling.get("enabled") and a.special_category and not a.profiling.get("special_category_allowed"):
                 add("error", "profiling.special_category", "profiling uses special-category data without special_category_allowed: true")
+        return out
+
+    def check_targets(self, targets) -> list[Finding]:
+        """Cross-check ``retention-targets.v1`` documents against the
+        declarations: the activity exists, belongs to the same repository,
+        and declares the policy the targets use."""
+        out: list[Finding] = []
+        by_id = {a.id: a for a in self.activities}
+        for doc in targets:
+            subject = doc.activity or doc.repository
+            activity = by_id.get(doc.activity) if doc.activity else None
+            if doc.activity and activity is None:
+                out.append(Finding("error", "retention.targets_unknown_activity", subject, f"{doc.source or doc.repository}: activity {doc.activity!r} is not declared"))
+                continue
+            if activity is not None and activity.repository != doc.repository:
+                out.append(Finding("error", "retention.targets_repository", subject, f"targets are for {doc.repository!r}, activity {activity.id!r} is {activity.repository!r}"))
+            declared = {a.retention_policy for a in self.activities if a.repository == doc.repository}
+            for t in doc.targets:
+                if t.policy not in declared:
+                    out.append(Finding("error", "retention.targets_policy", t.id, f"target uses policy {t.policy!r}; {doc.repository} declares {sorted(p for p in declared if p)}"))
+        repos_with_targets = {d.repository for d in targets}
+        if targets:
+            for repo in sorted({a.repository for a in self.activities} - repos_with_targets):
+                out.append(Finding("info", "retention.no_targets", repo, "no retention-targets file: nothing applies its retention policy automatically"))
         return out
 
     # ---- generated outputs ------------------------------------------
