@@ -184,7 +184,7 @@ A repository knows what it stores; the deployment decides how long to keep it.
 
 2. **The deployment** writes the policy file (policy name -> rules, as above).
 3. **`pyprivacycore retention-plan`** resolves one rule per target and prints a `retention-plan.v1` document. Each item is `DELETE` or `ANONYMIZE` with a `cutoff`: rows whose clock is at or before it have reached the end of their period. The cutoff never removes a row early, even across month ends.
-4. **The repository applies the plan** to its own data and reports counts. For example, `pyprivacycore retention-plan ... | squid-api retention` from cron.
+4. **The repository applies the plan** to its own data and reports counts. For example, `pyprivacycore retention-plan ... | squid-crm-server retention` from cron.
 
 Gaps and conflicts surface:
 
