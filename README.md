@@ -248,6 +248,14 @@ Planned, not built yet:
 - **StatGuardian:** checking data contracts against the declared categories and purposes.
 - **ClusterAudienceKit:** profiling declarations and DPIA screening for segments.
 - **QuillSift and MudFish:** using `classify_fields` for personal-data discovery.
+- **PII detection and redaction for the [LLM Tooling & Intelligence](https://github.com/Mullassery#llm-tooling--intelligence) family:** PyPrivacyCore owns this for the family. Field classification extends to free text (prompts, model output, agent traces and document chunks), starting from OpenAnchor's regex patterns. Regex is the default backend, with Presidio or a local NER model as an extra. Detected kinds map to the existing personal-data categories, so redaction and the processing records share one vocabulary. Planned users:
+  - PyInferenceManager, before a prompt leaves for a cloud provider.
+  - PyAgentHound, when it ingests traces.
+  - PyStreamPDF and PyStreamMCP, to flag PII in cached content and chunks.
+  - PyVectorHound, to redact its reports.
+  - OpenAnchor, which hands over its own redaction.
+
+  Like the rest of PyPrivacyCore, redaction is a safety net, not a compliance finding.
 
 ## Development
 
