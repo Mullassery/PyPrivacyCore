@@ -1,5 +1,19 @@
 # PyPrivacyCore
 
+<!-- badges:start -->
+[![PyPI Version](https://img.shields.io/pypi/v/pyprivacycore?logo=pypi&logoColor=white)](https://pypi.org/project/pyprivacycore/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/pyprivacycore?label=downloads%2Fmonth&logo=pypi&logoColor=white)](https://pypistats.org/packages/pyprivacycore)
+[![Python Versions](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)](https://pypi.org/project/pyprivacycore/)
+[![License](https://img.shields.io/github/license/Mullassery/PyPrivacyCore)](https://github.com/Mullassery/PyPrivacyCore/blob/main/LICENSE)
+
+[![CI](https://github.com/Mullassery/PyPrivacyCore/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mullassery/PyPrivacyCore/actions/workflows/ci.yml)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Mullassery/PyPrivacyCore?style=social)](https://github.com/Mullassery/PyPrivacyCore/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Mullassery/PyPrivacyCore?style=social)](https://github.com/Mullassery/PyPrivacyCore/forks)
+[![Last Commit](https://img.shields.io/github/last-commit/Mullassery/PyPrivacyCore)](https://github.com/Mullassery/PyPrivacyCore/commits/main)
+[![Open Issues](https://img.shields.io/github/issues/Mullassery/PyPrivacyCore)](https://github.com/Mullassery/PyPrivacyCore/issues)
+<!-- badges:end -->
+
 Privacy governance building blocks for the [Mullassery MarTech stack](https://github.com/Mullassery/Mullassery), usable on their own.
 
 - **Data classification**: maps field names to personal-data categories, including Art. 9 special categories, and shows the evidence for each match.
