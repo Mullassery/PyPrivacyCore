@@ -30,6 +30,20 @@ Privacy governance building blocks for the [Mullassery MarTech stack](https://gi
 
 > **Not legal advice.** PyPrivacyCore documents and checks declarations. It does not decide whether processing is lawful, whether a basis is appropriate, or whether a breach must be notified. Those are decisions for the controller. A clean `validate` run means the declarations are complete and consistent. It is not a compliance finding.
 
+## What is tested
+
+**Well**: automated tests run the real code, including failures, against the real database or service it needs. **Partly**: only some paths are tested, or a local stand-in replaces the outside service. **No**: no automated test runs it. Try anything not marked **Well** with your own setup before you rely on it.
+
+| Area | Tested | How | Not tested |
+|---|---|---|---|
+| Checking declarations | **Well** | 40 unit tests, and the real declarations of the other repositories | Whether the software does what its declaration says |
+| Retention schedules and plans | **Well** | Unit tests, including month ends and gaps | Each system carries out the plan itself |
+| Records, processors, transfers, report | **Well** | Unit tests | No known gap |
+| Breach register and deadlines | **Partly** | Unit tests | The alert to a real webhook service |
+| Classifying fields | **Partly** | Unit tests on common field names | Free text, and languages other than English |
+
+Last checked: 2026-12-23.
+
 ## Install
 
 ```bash
