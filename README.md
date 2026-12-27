@@ -272,7 +272,7 @@ How the other repositories use PyPrivacyCore today:
 
 Planned, not built yet:
 
-- **Declarations in each repository:** shipping a `privacy/processing.yaml` in each stack repository.
+- **Declarations in the remaining repositories:** ClusterAudienceKit, PyOutreach, PyReverseETL, PyTagShield, Squid-CRM and Voxora-Studio already ship a `privacy/processing.yaml`.
 - **StatGuardian:** checking data contracts against the declared categories and purposes.
 - **ClusterAudienceKit:** profiling declarations and DPIA screening for segments.
 - **QuillSift and MudFish:** using `classify_fields` for personal-data discovery.
