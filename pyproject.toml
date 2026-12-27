@@ -24,6 +24,7 @@ yaml = ["pyyaml>=6"]
 dev = ["pytest>=7", "pyyaml>=6"]
 
 [project.urls]
+Repository = "https://github.com/Mullassery/PyPrivacyCore"
 Homepage = "https://github.com/Mullassery/PyPrivacyCore"
 Issues = "https://github.com/Mullassery/PyPrivacyCore/issues"
 
